@@ -1,6 +1,9 @@
 {
   "domain": "plantasaurus",
   "name": "Plantasaurus",
+  "categories": [
+    "garden_plants"
+  ],
   "codeowners": [
     "@shortmanflee"
   ],
