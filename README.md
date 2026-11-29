@@ -1,60 +1,217 @@
-# Notice
+# Plantasaurus for Home Assistant
 
-The component and platforms in this repository are not meant to be used by a
-user, but as a "blueprint" that custom component developers can build
-upon, to make more awesome stuff.
+A Home Assistant integration for [Plantasaurus](https://github.com/shortmanflee/Plantasaurus), the self-hosted tracker for the plants in your house and garden.
 
-HAVE FUN! 😎
+It shows each of your Plantasaurus **spots** (a windowsill, a flowerbed) as a device in Home Assistant, with what grows there. It compares the readings from the spot's plant monitor and humidity sensor with the conditions its plants need. It can also record watering and other care in Plantasaurus, from a button or an automation.
 
-## Why?
+## What you need
 
-This is simple, by having custom_components look (README + structure) the same
-it is easier for developers to help each other and for users to start using them.
+- Plantasaurus **0.2.0 or newer**, reachable from Home Assistant.
+- An API token from Plantasaurus: **Settings → API tokens**. Events logged from Home Assistant are recorded as that token's user.
+- Home Assistant 2026.6 or newer.
 
-If you are a developer and you want to add things to this "blueprint" that you think more
-developers will have use for, please open a PR to add it :)
+For the condition checks, link each spot to its plant monitor (and each area to its humidity sensor) in Plantasaurus first. See *Home Assistant devices* in the Plantasaurus README.
 
-## What?
+## Install
 
-This repository contains multiple files, here is a overview:
+**HACS:** add `https://github.com/shortmanflee/HA-Plantasaurus` as a custom repository (type *Integration*), install **Plantasaurus**, and restart Home Assistant.
 
-File | Purpose | Documentation
--- | -- | --
-`.devcontainer.json` | Used for development/testing with Visual Studio Code. | [Documentation](https://code.visualstudio.com/docs/remote/containers)
-`.github/renovate.json` | Dependency update configuration for Renovate (enabled by default). | [Documentation](https://docs.renovatebot.com/configuration-options/)
-`.github/_dependabot.yml` | Dependency update configuration for Dependabot (disabled, see "Dependency updates" below). | [Documentation](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file)
-`.github/ISSUE_TEMPLATE/*.yml` | Templates for the issue tracker | [Documentation](https://help.github.com/en/github/building-a-strong-community/configuring-issue-templates-for-your-repository)
-`custom_components/integration_blueprint/*` | Integration files, this is where everything happens. | [Documentation](https://developers.home-assistant.io/docs/creating_component_index)
-`CONTRIBUTING.md` | Guidelines on how to contribute. | [Documentation](https://help.github.com/en/github/building-a-strong-community/setting-guidelines-for-repository-contributors)
-`LICENSE` | The license file for the project. | [Documentation](https://help.github.com/en/github/creating-cloning-and-archiving-repositories/licensing-a-repository)
-`README.md` | The file you are reading now, should contain info about the integration, installation and configuration instructions. | [Documentation](https://help.github.com/en/github/writing-on-github/basic-writing-and-formatting-syntax)
-`requirements_dev.txt` | Python packages used for development/testing this integration (also installs lint tooling via `requirements_lint.txt`). | [Documentation](https://pip.pypa.io/en/stable/user_guide/#requirements-files)
-`requirements_lint.txt` | Python packages used to lint this integration (installed by the Lint CI job). | [Documentation](https://pip.pypa.io/en/stable/user_guide/#requirements-files)
-`requirements_common.txt` | Python packages common to CI and local dev, installed first so any pip upgrade completes before other dependencies (e.g. a modern pip). | [Documentation](https://pip.pypa.io/en/stable/user_guide/#requirements-files)
+**Manually:** copy `custom_components/plantasaurus` into your Home Assistant `config/custom_components/` folder and restart.
 
-## Dependency updates
+Then go to **Settings → Devices & services → Add integration → Plantasaurus**, and enter the server address (for example `http://plantasaurus.local:8000`) and the API token.
 
-This template ships with configuration for **two** dependency update tools. Pick
-**one** and remove or disable the other:
+## What you get
 
-- **Renovate** (`.github/renovate.json`) is enabled by default.
-- **Dependabot** (`.github/_dependabot.yml`) is included but disabled — the `_`
-  prefix means GitHub ignores it. To use Dependabot instead, rename the file
-  back to `.github/dependabot.yml` and delete `.github/renovate.json`.
+### Devices
 
-## How?
+| Device | What it is |
+| --- | --- |
+| **Plantasaurus** | The server. |
+| **Plantasaurus plants** | One sensor for each plant in your Plantasaurus library, such as *Boston fern* or *Monstera (Thai Constellation)*. |
+| One per **spot** | For example *Windowsill*, placed in the Home Assistant area named like its Plantasaurus area (*Living Room*). If you have no such area, Home Assistant creates it. |
 
-1. Create a new repository in GitHub, using this repository as a template by clicking the "Use this template" button in the GitHub UI.
-1. Open your new repository in Visual Studio Code devcontainer (Preferably with the "`Dev Containers: Clone Repository in Named Container Volume...`" option).
-1. Rename all instances of the `integration_blueprint` to `custom_components/<your_integration_domain>` (e.g. `custom_components/awesome_integration`).
-1. Rename all instances of the `Integration Blueprint` to `<Your Integration Name>` (e.g. `Awesome Integration`).
-1. Run the `scripts/develop` to start HA and test out your new integration.
+Spot entities are named after their HA area and spot, for example `sensor.living_room_windowsill_plants`. See [Technical area names](#technical-area-names) to use short codes instead.
 
-## Next steps
+Spots and plants you add in Plantasaurus appear on the next refresh. Ones you delete are removed. Renaming a spot renames its device, and entity IDs stay the same, so history and dashboards keep working.
 
-These are some next steps you may want to look into:
-- Add tests to your integration, [`pytest-homeassistant-custom-component`](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) can help you get started.
-- Add brand images (logo/icon).
-- Create your first release.
-- Share your integration on the [Home Assistant Forum](https://community.home-assistant.io/).
-- Submit your integration to [HACS](https://hacs.xyz/docs/publish/start).
+### Entities
+
+**On the Plantasaurus device**
+
+| Entity | State |
+| --- | --- |
+| Active plants | How many plants you have. Groups count by their quantity. |
+| Device issues | How many linked devices Plantasaurus can no longer find. The `issues` attribute lists them. |
+| Connected | Whether the last refresh worked. |
+| Re-check linked devices | Button. Asks Plantasaurus to look for its linked devices in Home Assistant again. |
+
+**One sensor per plant, on the Plantasaurus plants device**
+
+Its state is how many of that plant you have. Its attributes hold the names, care ranges (`temperature_range`, `soil_moisture_range`, …) and `spots`, the spots it grows in. Each spot entry links to that spot's Plants sensor.
+
+**On each spot**
+
+| Entity | State |
+| --- | --- |
+| Plants | How many plants are in the spot. The `occupants` attribute lists them, each with `name`, `quantity`, `position` and `plant_entity_id` (its plant sensor). The attributes also give the area, the spot's traits and the IDs of its linked devices. |
+| Temperature status, Soil moisture status, Soil EC status, Air humidity status | `ok`, `low`, `high`, `no_sensor`, `no_range` or `conflict`. Attributes: `current`, `min`, `max`, `unit`, `source_entity_id`, and `min_limited_by` / `max_limited_by` (the plant sensors that set each limit). |
+| Problem | On when any status is `low`, `high` or `conflict`. |
+| Device issue | On when a device linked to the spot was deleted from Home Assistant or lost its label. |
+| Log watered | Button. Records a *watered* event for every plant in the spot. |
+
+### How the condition checks work
+
+Plantasaurus works out each spot's **tolerable range** for each condition. That's the overlap of the care ranges of every plant living there: from the highest minimum up to the lowest maximum. The integration compares that range with the live reading:
+
+- Temperature, soil moisture and soil EC come from the spot's **plant monitor**.
+- Air humidity comes from the **humidity sensor of the spot's area**.
+
+Within the linked device, it uses the sensor with the matching device class (`temperature`, `moisture`, `conductivity`, `humidity`). Temperatures in °F are converted. Statuses change **as soon as a reading changes**. Only the ranges wait for the next refresh.
+
+| Status | Meaning |
+| --- | --- |
+| `ok` | Inside the range (the limits count as inside). |
+| `low` / `high` | Below the minimum or above the maximum. |
+| `no_sensor` | The spot has no linked device, or the device has no sensor for this condition. |
+| `no_range` | No plant in the spot has a range for this condition (or the spot is empty). |
+| `conflict` | The plants' ranges don't overlap, so no reading suits them all. |
+| unknown | The sensor exists but has no reading right now. |
+
+## Actions
+
+### `plantasaurus.log_event`
+
+Records a care or observation event in Plantasaurus for every plant in the targeted spots. Target spot devices, any of their entities, or whole areas.
+
+| Field | |
+| --- | --- |
+| `event_type` | `watered`, `fed`, `pruned`, `pest_disease`, `treated`, `flowered`, `fruited`, `harvested` or `note`. |
+| `notes` | Optional text. |
+| `occurred_at` | Optional. Defaults to now. |
+| `data` | Optional extra details, e.g. `{"feed": "tomato"}`. |
+| `instance_ids` | Optional. Only these plants (the `instance_id`s from a spot's `occupants`). |
+
+It returns the events it created, so you can use `response_variable` in a script.
+
+```yaml
+action: plantasaurus.log_event
+target:
+  area_id: back_garden
+data:
+  event_type: fed
+  notes: Tomato feed
+```
+
+### Log watering when a zone finishes
+
+Plantasaurus knows which irrigation zone waters each spot. That's the `irrigation_zone_device_id` attribute on each spot's Plants sensor. So one automation can cover every zone:
+
+```yaml
+alias: Log watering when an irrigation zone finishes
+triggers:
+  - trigger: state
+    entity_id:
+      - valve.front_lawn_zone
+      - valve.veg_bed_zone
+    from: open
+    to: closed
+variables:
+  spots: >
+    {{ states.sensor
+       | selectattr('attributes.irrigation_zone_device_id', 'defined')
+       | selectattr('attributes.irrigation_zone_device_id', 'eq',
+                    device_id(trigger.entity_id))
+       | map(attribute='entity_id') | list }}
+conditions:
+  - condition: template
+    value_template: "{{ spots | count > 0 }}"
+actions:
+  - action: plantasaurus.log_event
+    target:
+      entity_id: "{{ spots }}"
+    data:
+      event_type: watered
+      notes: "Irrigation: {{ state_attr(trigger.entity_id, 'friendly_name') }}"
+```
+
+## Dashboard
+
+With the default options, spot devices sit in their areas. So Home Assistant's built-in **Areas** dashboard already groups them. For one card listing every area, its spots and what grows in each, use a Markdown card:
+
+```yaml
+type: markdown
+title: Plants by spot
+content: >
+  {%- set spots = states.sensor
+       | selectattr('attributes.occupants', 'defined')
+       | sort(attribute='attributes.sort_order')
+       | list %}
+  {%- for area, items in spots | groupby('attributes.area') %}
+  ## {{ area }}
+  {%- for spot in items %}
+  {%- set problem = device_entities(device_id(spot.entity_id))
+       | select('search', '_problem$') | first %}
+  **{{ spot.attributes.spot }}**{{ ' ⚠️' if is_state(problem, 'on') }}
+  {%- for plant in spot.attributes.occupants %}
+  - {{ plant.name }}{{ ' ×' ~ plant.quantity if plant.quantity > 1 }}
+  {%- else %}
+  - *empty*
+  {%- endfor %}
+  {% endfor %}
+  {%- endfor %}
+```
+
+With two areas it renders like this (⚠️ marks a spot whose Problem sensor is on):
+
+```text
+Back Garden
+  Flowerbed
+  - Boston fern
+Living Room
+  Windowsill ⚠️
+  - Boston fern ×3
+  - Monty
+  Shelf
+  - empty
+```
+
+The status sensors work well as badges or tile cards, one section per spot.
+
+## Options
+
+**Settings → Devices & services → Plantasaurus → Configure**
+
+| Option | Default | |
+| --- | --- | --- |
+| Refresh interval | 5 min | How often to fetch plants, spots and ranges. Sensor readings update straight away regardless. |
+| Include archived spots | Off | Show archived spots as devices too. |
+| Put new spot devices in the matching area | On | Places each new spot device in the Home Assistant area named like its Plantasaurus area. When it's off, devices go in no area and their names include the area (*Living Room Windowsill*), because spot names repeat across areas. Only affects devices created after the change. |
+| Area label prefix for technical names | `Area` | Areas labelled with this prefix (e.g. *Area GF-02*) give new spot entities technical IDs, such as `sensor.gf_02_windowsill_plants`. See [Technical area names](#technical-area-names). Leave it empty to turn this off. |
+
+### Technical area names
+
+If you give your Home Assistant areas a label holding a short technical name, spot entities use that name in their IDs. For example, if the area *Living Room* has the label **Area GF-02**, its spots' entities become:
+
+```text
+sensor.gf_02_windowsill_plants
+sensor.gf_02_windowsill_soil_moisture_status
+binary_sensor.gf_02_windowsill_problem
+button.gf_02_windowsill_log_watered
+```
+
+- The label must start with the prefix (`Area` by default, change it in the options). After the prefix comes a space or colon, then the name: `Area GF-02` and `Area: GF-02` both work. Matching ignores upper and lower case.
+- The device keeps its normal name (*Windowsill*) and still shows in the *Living Room* area. Only entity IDs change.
+- Entities in areas without such a label keep the area name.
+- This applies only when an entity is first created. Existing entity IDs never change, including any you renamed yourself. Label an area **before** adding the integration, or before adding spots to it, if you want its entities named this way. HA's *Recreate entity IDs* keeps technical names already given.
+- If you move a spot's device to another area, entities created after the move use the new area's name.
+
+## Troubleshooting
+
+- **"The API token was refused"**: the token was revoked, or its user was disabled. Home Assistant asks for a new one. Create it under **Settings → API tokens** in Plantasaurus.
+- **"…has a different server id…"**: a different Plantasaurus server now answers at the configured address. Or the server's data folder was reset, which gives it a new id. If you moved the server on purpose, set `PLANTASAURUS_SERVER_ID` on the server to the old id. You can find it in this integration's diagnostics. Otherwise remove and re-add the integration.
+- **A status says `no_sensor`**: check that the spot (or, for air humidity, its area) is linked to a device in Plantasaurus. Then check that the device has a sensor with the right device class.
+- **Download diagnostics** from the integration's menu to see exactly what the server sent. The API token is removed.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: open the dev container, then run `scripts/develop` to start Home Assistant with the integration, `python3 -m pytest` for the tests, and `scripts/lint` before committing.

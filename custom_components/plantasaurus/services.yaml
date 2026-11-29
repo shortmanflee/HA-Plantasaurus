@@ -1,0 +1,37 @@
+log_event:
+  target:
+    device:
+      - integration: plantasaurus
+        model: Spot
+    entity:
+      - integration: plantasaurus
+  fields:
+    event_type:
+      required: true
+      default: watered
+      selector:
+        select:
+          translation_key: event_type
+          options:
+            - watered
+            - fed
+            - pruned
+            - pest_disease
+            - treated
+            - flowered
+            - fruited
+            - harvested
+            - note
+    notes:
+      selector:
+        text:
+          multiline: true
+    occurred_at:
+      selector:
+        datetime:
+    data:
+      selector:
+        object:
+    instance_ids:
+      selector:
+        object:

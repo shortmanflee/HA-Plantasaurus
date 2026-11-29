@@ -16,7 +16,7 @@ Pull requests are the best way to propose changes to the codebase.
 1. Fork the repo and create your branch from `main`.
 2. If you've changed something, update the documentation.
 3. Make sure your code lints (using `scripts/lint`).
-4. Test you contribution.
+4. Make sure the tests pass (`python3 -m pytest`), and add tests for what you changed.
 5. Issue that pull request!
 
 ## Any contributions you make will be under the MIT Software License
@@ -44,17 +44,24 @@ People *love* thorough bug reports. I'm not even kidding.
 
 ## Use a Consistent Coding Style
 
-Use [black](https://github.com/ambv/black) to make sure the code follows the style.
+The code is formatted and linted with [ruff](https://docs.astral.sh/ruff/) (`scripts/lint`), using the rules in [`.ruff.toml`](./.ruff.toml).
 
 ## Test your code modification
 
-This custom component is based on [integration_blueprint template](https://github.com/ludeeus/integration_blueprint).
+This integration started from the [integration_blueprint template](https://github.com/ludeeus/integration_blueprint).
 
-It comes with development environment in a container, easy to launch
-if you use Visual Studio Code. With this container you will have a stand alone
-Home Assistant instance running and already configured with the included
-[`configuration.yaml`](./config/configuration.yaml)
-file.
+It comes with a development environment in a container, easy to launch
+if you use Visual Studio Code. `scripts/develop` starts a stand-alone
+Home Assistant instance configured with the included
+[`configuration.yaml`](./config/configuration.yaml) file, with this integration loaded.
+To try it end to end you also need a Plantasaurus server (0.2.0 or newer) and an API token.
+
+The tests use [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component)
+and a recorded snapshot in [`tests/fixtures/snapshot.json`](./tests/fixtures/snapshot.json), so they don't need a server:
+
+```bash
+python3 -m pytest
+```
 
 ## License
 
