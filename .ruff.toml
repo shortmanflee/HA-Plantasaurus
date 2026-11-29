@@ -23,3 +23,13 @@ keep-runtime-typing = true
 
 [lint.mccabe]
 max-complexity = 25
+
+[lint.per-file-ignores]
+"tests/**" = [
+    "S101",    # asserts are how pytest tests
+    "PLR2004", # magic values are fine in tests
+    "SLF001",  # tests may poke at private members
+    "ARG001",  # fixtures requested for their side effects
+    "D103",    # test functions don't need docstrings
+    "FBT001",  # boolean positional args in parametrised tests
+]

@@ -1,0 +1,182 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Plantasaurus",
+        "description": "Enter the address of your Plantasaurus server (version {min_version} or newer) and an API token. Create a token in Plantasaurus under Settings → API tokens. Events logged from Home Assistant are recorded as that token's user.",
+        "data": {
+          "url": "Server URL",
+          "api_token": "API token"
+        },
+        "data_description": {
+          "url": "For example {example_url}",
+          "api_token": "Starts with pts_"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Plantasaurus token refused",
+        "description": "The API token for {url} no longer works. Create a new one in Plantasaurus under Settings → API tokens.",
+        "data": {
+          "api_token": "API token"
+        }
+      },
+      "reconfigure": {
+        "title": "Change Plantasaurus connection",
+        "data": {
+          "url": "Server URL",
+          "api_token": "API token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the server. Check the URL and that Plantasaurus is running.",
+      "invalid_auth": "The API token was refused.",
+      "unsupported_server": "This server is too old, or doesn't look like Plantasaurus. Version 0.2.0 or newer is required.",
+      "unknown": "Unexpected error. See the logs for details."
+    },
+    "abort": {
+      "already_configured": "This Plantasaurus server is already set up.",
+      "reauth_successful": "The token was updated.",
+      "reconfigure_successful": "The connection was updated.",
+      "wrong_server": "That address belongs to a different Plantasaurus server (its server id doesn't match)."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Plantasaurus options",
+        "data": {
+          "scan_interval": "Refresh interval",
+          "include_archived": "Include archived spots",
+          "suggest_area": "Put new spot devices in the matching Home Assistant area",
+          "area_label_prefix": "Area label prefix for technical names"
+        },
+        "data_description": {
+          "scan_interval": "How often to fetch plants, spots and ranges. Sensor readings update straight away regardless.",
+          "suggest_area": "Uses the Plantasaurus area name (e.g. Back Garden). Only applies when a spot device is first created.",
+          "area_label_prefix": "If an area has a label like \"Area GF-02\", new entities in it are named after the technical name: sensor.gf_02_windowsill_plants. Leave empty to always use the area name. Existing entity IDs are never changed."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": { "name": "Connected" },
+      "problem": { "name": "Problem" },
+      "device_issue": { "name": "Device issue" }
+    },
+    "button": {
+      "recheck_devices": { "name": "Re-check linked devices" },
+      "log_watered": { "name": "Log watered" }
+    },
+    "sensor": {
+      "active_plants": { "name": "Active plants" },
+      "device_issues": { "name": "Device issues" },
+      "plants": { "name": "Plants" },
+      "temperature_status": {
+        "name": "Temperature status",
+        "state": {
+          "ok": "OK",
+          "low": "Too low",
+          "high": "Too high",
+          "no_sensor": "No sensor",
+          "no_range": "No range",
+          "conflict": "Plants disagree"
+        }
+      },
+      "soil_moisture_status": {
+        "name": "Soil moisture status",
+        "state": {
+          "ok": "OK",
+          "low": "Too low",
+          "high": "Too high",
+          "no_sensor": "No sensor",
+          "no_range": "No range",
+          "conflict": "Plants disagree"
+        }
+      },
+      "soil_ec_status": {
+        "name": "Soil EC status",
+        "state": {
+          "ok": "OK",
+          "low": "Too low",
+          "high": "Too high",
+          "no_sensor": "No sensor",
+          "no_range": "No range",
+          "conflict": "Plants disagree"
+        }
+      },
+      "air_humidity_status": {
+        "name": "Air humidity status",
+        "state": {
+          "ok": "OK",
+          "low": "Too low",
+          "high": "Too high",
+          "no_sensor": "No sensor",
+          "no_range": "No range",
+          "conflict": "Plants disagree"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_spots_targeted": {
+      "message": "Target at least one Plantasaurus spot (its device, one of its entities, or an area containing spots)."
+    },
+    "entry_not_loaded": {
+      "message": "The Plantasaurus server {title} isn't loaded."
+    },
+    "instances_not_in_spots": {
+      "message": "These plant instances aren't active in the targeted spots: {ids}."
+    },
+    "log_event_failed": {
+      "message": "Plantasaurus couldn't log the event: {error}"
+    },
+    "sync_failed": {
+      "message": "Plantasaurus couldn't re-check its devices: {error}"
+    }
+  },
+  "selector": {
+    "event_type": {
+      "options": {
+        "watered": "Watered",
+        "fed": "Fed",
+        "pruned": "Pruned",
+        "pest_disease": "Pest or disease",
+        "treated": "Treated",
+        "flowered": "Flowered",
+        "fruited": "Fruited",
+        "harvested": "Harvested",
+        "note": "Note"
+      }
+    }
+  },
+  "services": {
+    "log_event": {
+      "name": "Log event",
+      "description": "Logs a care or observation event in Plantasaurus for every plant in the targeted spots, for example after an irrigation run.",
+      "fields": {
+        "event_type": {
+          "name": "Event",
+          "description": "What happened."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Optional text saved with each event."
+        },
+        "occurred_at": {
+          "name": "When",
+          "description": "When it happened. Defaults to now."
+        },
+        "data": {
+          "name": "Details",
+          "description": "Optional extra details saved with each event, as key and value pairs (for example zone: Front lawn)."
+        },
+        "instance_ids": {
+          "name": "Only these plants",
+          "description": "Plant instance ids to limit the event to (see each spot's Plants sensor). Leave empty for every plant in the spots."
+        }
+      }
+    }
+  }
+}

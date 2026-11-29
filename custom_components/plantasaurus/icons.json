@@ -1,0 +1,7 @@
+{
+  "services": {
+    "log_event": {
+      "service": "mdi:clipboard-text-clock"
+    }
+  }
+}

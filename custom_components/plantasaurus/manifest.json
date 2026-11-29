@@ -1,0 +1,18 @@
+{
+  "domain": "plantasaurus",
+  "name": "Plantasaurus",
+  "categories": [
+    "garden_plants"
+  ],
+  "codeowners": [
+    "@shortmanflee"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/shortmanflee/HA-Plantasaurus",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/shortmanflee/HA-Plantasaurus/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
