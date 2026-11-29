@@ -128,7 +128,10 @@ class PlantasaurusFlowHandler(ConfigFlow, domain=DOMAIN):
                 {CONF_URL: (user_input or {}).get(CONF_URL)},
             ),
             errors=errors,
-            description_placeholders={"min_version": MIN_SERVER_VERSION},
+            description_placeholders={
+                "min_version": MIN_SERVER_VERSION,
+                "example_url": "http://plantasaurus.local:8000",
+            },
         )
 
     async def async_step_reauth(

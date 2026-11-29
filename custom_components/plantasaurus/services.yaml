@@ -1,8 +1,5 @@
 log_event:
   target:
-    device:
-      - integration: plantasaurus
-        model: Spot
     entity:
       - integration: plantasaurus
   fields:
