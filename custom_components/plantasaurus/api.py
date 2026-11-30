@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
     from datetime import datetime
 
 
@@ -87,6 +88,15 @@ async def _verify_response_or_raise(response: aiohttp.ClientResponse) -> None:
         raise PlantasaurusApiClientCommunicationError(msg)
 
 
+async def _read_json(response: aiohttp.ClientResponse) -> Any:
+    return await response.json()
+
+
+async def _read_image(response: aiohttp.ClientResponse) -> tuple[bytes, str]:
+    content_type = response.headers.get("Content-Type", "image/jpeg")
+    return await response.read(), content_type.split(";")[0].strip()
+
+
 class PlantasaurusApiClient:
     """Talks to one Plantasaurus server with an API token."""
 
@@ -130,6 +140,12 @@ class PlantasaurusApiClient:
         """Ask the server to re-read its linked devices from Home Assistant now."""
         return await self._api_wrapper("post", "/homeassistant/sync")
 
+    async def async_get_media_thumb(self, media_id: int) -> tuple[bytes, str]:
+        """Return a photo's thumbnail (at most 400px) and its content type."""
+        return await self._api_wrapper(
+            "get", f"/media/{media_id}/thumb", read=_read_image
+        )
+
     async def _api_wrapper(
         self,
         method: str,
@@ -137,8 +153,9 @@ class PlantasaurusApiClient:
         *,
         params: dict[str, str] | None = None,
         json: dict[str, Any] | None = None,
+        read: Callable[[aiohttp.ClientResponse], Awaitable[Any]] = _read_json,
     ) -> Any:
-        """Make a request and return the decoded JSON body."""
+        """Make a request and return the body, decoded by `read` (JSON by default)."""
         try:
             async with asyncio.timeout(30):
                 response = await self._session.request(
@@ -149,7 +166,7 @@ class PlantasaurusApiClient:
                     json=json,
                 )
                 await _verify_response_or_raise(response)
-                return await response.json()
+                return await read(response)
         except TimeoutError as exception:
             msg = f"Timed out talking to Plantasaurus: {exception}"
             raise PlantasaurusApiClientCommunicationError(msg) from exception

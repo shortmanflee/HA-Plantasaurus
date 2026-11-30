@@ -169,6 +169,11 @@
         "name": "Last fed"
       }
     },
+    "image": {
+      "photo": {
+        "name": "Photo"
+      }
+    },
     "number": {
       "watering_interval": {
         "name": "Watering interval"

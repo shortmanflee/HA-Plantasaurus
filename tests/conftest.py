@@ -59,11 +59,17 @@ def mock_api(snapshot: dict[str, Any]) -> Generator[dict[str, AsyncMock]]:
             "async_sync_ha_devices",
             AsyncMock(return_value={}),
         ) as sync_ha_devices,
+        patch.object(
+            PlantasaurusApiClient,
+            "async_get_media_thumb",
+            AsyncMock(return_value=(b"JPEGDATA", "image/jpeg")),
+        ) as get_media_thumb,
     ):
         yield {
             "get_snapshot": get_snapshot,
             "log_spot_event": log_spot_event,
             "sync_ha_devices": sync_ha_devices,
+            "get_media_thumb": get_media_thumb,
         }
 
 

@@ -132,6 +132,7 @@ class Spot:
     occupants: tuple[Occupant, ...]
     plant_count: int
     metrics: dict[str, MetricBounds]
+    image_media_id: int | None = None
     # Latest event of each type among the spot's current plants (server 0.3.0+).
     last_events: dict[str, datetime] = field(default_factory=dict)
     # False when the server doesn't send last_events at all (older than 0.3.0).
@@ -178,6 +179,7 @@ class Spot:
             occupants=tuple(Occupant.parse(o) for o in data.get("occupants") or []),
             plant_count=ranges.get("plant_count") or 0,
             metrics=metrics,
+            image_media_id=data.get("image_media_id"),
             last_events=_parse_last_events(data.get("last_events")),
             last_events_known=isinstance(data.get("last_events"), dict),
         )
