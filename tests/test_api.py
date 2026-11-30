@@ -71,6 +71,31 @@ async def test_sync_ha_devices(
     assert await _client(hass).async_sync_ha_devices() == {"configured": True}
 
 
+async def test_get_media_thumb(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.get(
+        f"{URL}/api/v1/media/9/thumb",
+        content=b"\xff\xd8JPEG",
+        headers={"Content-Type": "image/jpeg; charset=binary"},
+    )
+    assert await _client(hass).async_get_media_thumb(9) == (
+        b"\xff\xd8JPEG",
+        "image/jpeg",
+    )
+    assert aioclient_mock.mock_calls[0][3]["Authorization"] == f"Bearer {TOKEN}"
+
+
+async def test_get_media_thumb_missing(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.get(
+        f"{URL}/api/v1/media/9/thumb", status=404, json={"detail": "Not found"}
+    )
+    with pytest.raises(PlantasaurusApiClientNotFoundError):
+        await _client(hass).async_get_media_thumb(9)
+
+
 @pytest.mark.parametrize(
     ("status", "error"),
     [

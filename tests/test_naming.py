@@ -74,6 +74,7 @@ async def test_technical_names_in_entity_ids(
     await setup_entry(hass, config_entry)
 
     assert _entity_ids(hass, config_entry, 1) == {
+        "image.gf_02_windowsill_photo",
         "sensor.gf_02_windowsill_plants",
         "sensor.gf_02_windowsill_temperature_status",
         "sensor.gf_02_windowsill_soil_moisture_status",

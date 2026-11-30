@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.button import ButtonEntity
+from homeassistant.components.image import ImageEntity
 from homeassistant.components.number import NumberEntity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import CONF_URL
@@ -478,12 +479,13 @@ class PlantasaurusSpotLiveEntity(PlantasaurusSpotEntity):
 
 
 def _platform_domain(entity: Entity) -> str | None:
-    """Return the platform (sensor, binary_sensor, button) an entity belongs to."""
+    """Return the platform (sensor, binary_sensor, button, ...) an entity belongs to."""
     for base, domain in (
         (SensorEntity, "sensor"),
         (BinarySensorEntity, "binary_sensor"),
         (ButtonEntity, "button"),
         (NumberEntity, "number"),
+        (ImageEntity, "image"),
     ):
         if isinstance(entity, base):
             return domain

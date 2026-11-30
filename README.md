@@ -45,9 +45,11 @@ Spots and plants you add in Plantasaurus appear on the next refresh. Ones you de
 | Connected | Whether the last refresh worked. |
 | Re-check linked devices | Button. Asks Plantasaurus to look for its linked devices in Home Assistant again. |
 
-**One sensor per plant, on the Plantasaurus plants device**
+**One sensor and one photo per plant, on the Plantasaurus plants device**
 
-Its state is how many of that plant you have. Its attributes hold the names, care ranges (`temperature_range`, `soil_moisture_range`, …) and `spots`, the spots it grows in. Each spot entry links to that spot's Plants sensor.
+The sensor's state is how many of that plant you have. Its attributes hold the names, care ranges (`temperature_range`, `soil_moisture_range`, …) and `spots`, the spots it grows in. Each spot entry links to that spot's Plants sensor.
+
+The photo is an image entity showing the plant's cover photo from Plantasaurus, as a thumbnail up to 400px. Its state is when the photo last changed, and it's unknown while the plant has no photo. The `media_id` attribute is the photo's id in Plantasaurus.
 
 **On each spot**
 
@@ -62,6 +64,7 @@ Its state is how many of that plant you have. Its attributes hold the names, car
 | Last watered, Last fed | When the spot's plants were last watered or fed, from the events stored in Plantasaurus. |
 | Device issue | On when a device linked to the spot was deleted from Home Assistant or lost its label. |
 | Log watered, Log fed | Buttons. Record a *watered* or *fed* event for every plant in the spot. |
+| Photo | Image of the spot. Without a spot photo it shows the photo of the first plant in the spot that has one, and `plant_id` says which plant. Unknown when there's no photo at all. |
 | Watering interval | Days between waterings, used when the spot has no usable moisture sensor. 0 turns the schedule off. Starts at 7 days, or 0 for outdoor spots because rain waters them. Kept in Home Assistant. |
 
 ### How the condition checks work
@@ -222,7 +225,7 @@ Living Room
   - empty
 ```
 
-The status sensors work well as badges or tile cards, one section per spot.
+The status sensors work well as badges or tile cards, one section per spot. For a picture, use a **Picture entity** card with a spot's or plant's Photo entity.
 
 ## Options
 
