@@ -9,7 +9,12 @@ coordinator refuses.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.util import dt as dt_util
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 # Metric keys shared by spot ranges and plant ranges.
 METRICS = ("temperature", "soil_moisture", "soil_ec", "air_humidity")
@@ -127,6 +132,10 @@ class Spot:
     occupants: tuple[Occupant, ...]
     plant_count: int
     metrics: dict[str, MetricBounds]
+    # Latest event of each type among the spot's current plants (server 0.3.0+).
+    last_events: dict[str, datetime] = field(default_factory=dict)
+    # False when the server doesn't send last_events at all (older than 0.3.0).
+    last_events_known: bool = False
 
     @property
     def quantity(self) -> int:
@@ -169,7 +178,17 @@ class Spot:
             occupants=tuple(Occupant.parse(o) for o in data.get("occupants") or []),
             plant_count=ranges.get("plant_count") or 0,
             metrics=metrics,
+            last_events=_parse_last_events(data.get("last_events")),
+            last_events_known=isinstance(data.get("last_events"), dict),
         )
+
+
+def _parse_last_events(data: Any) -> dict[str, datetime]:
+    """Turn {"watered": "2026-11-28T08:00:00Z", "fed": null} into datetimes."""
+    if not isinstance(data, dict):
+        return {}
+    times = {event_type: _parse_time(value) for event_type, value in data.items()}
+    return {event_type: when for event_type, when in times.items() if when}
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,6 +236,7 @@ class Snapshot:
     api_version: int
     server_id: str
     server_version: str
+    generated_at: datetime | None
     areas: dict[int, Area]
     spots: dict[int, Spot]
     plants: dict[int, Plant]
@@ -231,12 +251,18 @@ class Snapshot:
             api_version=data.get("api_version", 0),
             server_id=str(server.get("id") or ""),
             server_version=str(server.get("version") or ""),
+            generated_at=_parse_time(data.get("generated_at")),
             areas={a["id"]: Area.parse(a) for a in data.get("areas") or []},
             spots={s["id"]: Spot.parse(s) for s in data.get("spots") or []},
             plants={p["id"]: Plant.parse(p) for p in data.get("plants") or []},
             issues=list(data.get("issues") or []),
             raw=data,
         )
+
+
+def _parse_time(value: Any) -> datetime | None:
+    when = dt_util.parse_datetime(value) if isinstance(value, str) else None
+    return dt_util.as_utc(when) if when else None
 
 
 def version_tuple(version: str) -> tuple[int, ...]:

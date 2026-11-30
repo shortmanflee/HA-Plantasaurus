@@ -16,28 +16,45 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.button import ButtonEntity
+from homeassistant.components.number import NumberEntity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import CONF_URL
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+)
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
+from .care import WATERED, settle_period
 from .const import ATTRIBUTION, CONF_SUGGEST_AREA, DEFAULT_SUGGEST_AREA, DOMAIN
 from .coordinator import PlantasaurusDataUpdateCoordinator
+from .light import light_signal
 from .naming import technical_object_id
-from .status import source_entities
+from .status import (
+    LIGHT,
+    MetricReading,
+    classify,
+    dli_bounds,
+    read_metric,
+    settle,
+    source_entities,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
+    from datetime import datetime
 
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
     from .data import PlantasaurusConfigEntry
-    from .models import Area, Plant, Spot
+    from .models import Area, MetricBounds, Plant, Spot
 
 MANUFACTURER = "Plantasaurus"
 
@@ -298,11 +315,15 @@ class PlantasaurusSpotLiveEntity(PlantasaurusSpotEntity):
 
     Ranges change only when the snapshot is polled, but readings change all the
     time, so we subscribe to the source sensors' state changes and re-evaluate
-    straight away.
+    straight away. Entities that depend on light also follow the daily light
+    integral, and entities whose state changes with time alone (a watering falling
+    due, a settling period ending) wake themselves up at that time.
     """
 
     _sources: dict[str, str | None]
     _unsub_state: Callable[[], None] | None = None
+    _unsub_wakeup: Callable[[], None] | None = None
+    _follows_light = False
 
     def __init__(
         self, coordinator: PlantasaurusDataUpdateCoordinator, spot_id: int, key: str
@@ -315,14 +336,27 @@ class PlantasaurusSpotLiveEntity(PlantasaurusSpotEntity):
         """Metrics this entity depends on."""
         raise NotImplementedError
 
+    def _next_change(self) -> datetime | None:
+        """When the state next changes with no new reading or poll, if ever."""
+        return None
+
     async def async_added_to_hass(self) -> None:
         """Resolve sources and start following them."""
         await super().async_added_to_hass()
+        if self._follows_light:
+            self.async_on_remove(
+                async_dispatcher_connect(
+                    self.hass,
+                    light_signal(self.coordinator.config_entry.entry_id),
+                    self.async_write_ha_state,
+                )
+            )
         self._refresh_sources()
 
     async def async_will_remove_from_hass(self) -> None:
         """Stop following the source sensors."""
         self._unsubscribe()
+        self._cancel_wakeup()
         await super().async_will_remove_from_hass()
 
     @callback
@@ -330,6 +364,27 @@ class PlantasaurusSpotLiveEntity(PlantasaurusSpotEntity):
         """Re-resolve sources (linked devices may have changed), then write."""
         self._refresh_sources()
         super()._handle_coordinator_update()
+
+    @callback
+    def async_write_ha_state(self) -> None:
+        """Write, then wake up again when the state would next change by itself."""
+        super().async_write_ha_state()
+        self._cancel_wakeup()
+        when = self._next_change() if self.hass else None
+        if when is not None and when > dt_util.utcnow():
+            self._unsub_wakeup = async_track_point_in_utc_time(
+                self.hass, self._on_wakeup, when
+            )
+
+    @callback
+    def _on_wakeup(self, _now: datetime) -> None:
+        self._unsub_wakeup = None
+        self.async_write_ha_state()
+
+    def _cancel_wakeup(self) -> None:
+        if self._unsub_wakeup is not None:
+            self._unsub_wakeup()
+            self._unsub_wakeup = None
 
     @callback
     def _refresh_sources(self) -> None:
@@ -357,6 +412,70 @@ class PlantasaurusSpotLiveEntity(PlantasaurusSpotEntity):
             self._unsub_state()
             self._unsub_state = None
 
+    # ---- readings shared by status, problem and needs-watering entities ----
+
+    def last_event(self, event_type: str) -> datetime | None:
+        """When the spot last had this care event."""
+        spot = self.spot
+        return self.coordinator.care.last(spot, event_type) if spot else None
+
+    def reading(self, metric: str) -> MetricReading | None:
+        """
+        Read and classify one metric, with the adjustments for time of day and care.
+
+        Soil moisture above range soon after watering is "settling". Light is judged
+        on yesterday's daily light integral rather than the current lux.
+        """
+        spot = self.spot
+        if spot is None:
+            return None
+        if metric == LIGHT:
+            return self._light_reading(spot)
+        reading = read_metric(self.hass, spot, metric, self._sources.get(metric))
+        status = settle(
+            reading.status,
+            metric,
+            last_watered=self.last_event(WATERED),
+            period=settle_period(self.coordinator.config_entry),
+            now=dt_util.utcnow(),
+        )
+        if status == reading.status:
+            return reading
+        return MetricReading(
+            metric=metric,
+            status=status,
+            value=reading.value,
+            source_entity_id=reading.source_entity_id,
+        )
+
+    def settling_ends(self) -> datetime | None:
+        """When a settling soil moisture status would turn back into high."""
+        last = self.last_event(WATERED)
+        if last is None:
+            return None
+        return last + settle_period(self.coordinator.config_entry)
+
+    def light_bounds(self) -> MetricBounds | None:
+        """Return the spot's daily light integral range."""
+        spot = self.spot
+        return dli_bounds(spot, self.coordinator.data.plants) if spot else None
+
+    def _light_reading(self, spot: Spot) -> MetricReading:
+        light = self.coordinator.config_entry.runtime_data.light
+        source = light.source(spot.id)
+        day = light.last_day(spot.id)
+        value = round(day.total, 2) if day is not None and day.complete else None
+        return MetricReading(
+            metric=LIGHT,
+            status=classify(
+                dli_bounds(spot, self.coordinator.data.plants),
+                has_source=source is not None,
+                value=value,
+            ),
+            value=value,
+            source_entity_id=source,
+        )
+
 
 def _platform_domain(entity: Entity) -> str | None:
     """Return the platform (sensor, binary_sensor, button) an entity belongs to."""
@@ -364,6 +483,7 @@ def _platform_domain(entity: Entity) -> str | None:
         (SensorEntity, "sensor"),
         (BinarySensorEntity, "binary_sensor"),
         (ButtonEntity, "button"),
+        (NumberEntity, "number"),
     ):
         if isinstance(entity, base):
             return domain

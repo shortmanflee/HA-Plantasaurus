@@ -49,30 +49,60 @@
           "scan_interval": "Refresh interval",
           "include_archived": "Include archived spots",
           "suggest_area": "Put new spot devices in the matching Home Assistant area",
-          "area_label_prefix": "Area label prefix for technical names"
+          "area_label_prefix": "Area label prefix for technical names",
+          "settle_hours": "Allow high soil moisture after watering for",
+          "irrigation_logging": "Log watering when an irrigation zone finishes a run",
+          "moisture_logging": "Log watering when indoor soil moisture jumps",
+          "moisture_rise": "Soil moisture jump that counts as watering"
         },
         "data_description": {
           "scan_interval": "How often to fetch plants, spots and ranges. Sensor readings update straight away regardless.",
           "suggest_area": "Uses the Plantasaurus area name (e.g. Back Garden). Only applies when a spot device is first created.",
-          "area_label_prefix": "If an area has a label like \"Area GF-02\", new entities in it are named after the technical name: sensor.gf_02_windowsill_plants. Leave empty to always use the area name. Existing entity IDs are never changed."
+          "area_label_prefix": "If an area has a label like \"Area GF-02\", new entities in it are named after the technical name: sensor.gf_02_windowsill_plants. Leave empty to always use the area name. Existing entity IDs are never changed.",
+          "settle_hours": "Soil moisture above the range this soon after watering shows as \"High after watering\" and isn't a problem. 0 turns this off.",
+          "irrigation_logging": "Watches the valve or switch of each spot's irrigation zone device and logs \"watered\" for the zone's spots when a run of at least 30 seconds ends. This writes events to Plantasaurus.",
+          "moisture_logging": "For spots in indoor and greenhouse areas. A watering already logged (by button, action or irrigation) isn't logged twice. This writes events to Plantasaurus.",
+          "moisture_rise": "In percentage points, within 6 hours. For example 10 means a rise from 22% to 32%."
         }
       }
     }
   },
   "entity": {
     "binary_sensor": {
-      "connected": { "name": "Connected" },
-      "problem": { "name": "Problem" },
-      "device_issue": { "name": "Device issue" }
+      "connected": {
+        "name": "Connected"
+      },
+      "problem": {
+        "name": "Problem"
+      },
+      "device_issue": {
+        "name": "Device issue"
+      },
+      "needs_watering": {
+        "name": "Needs watering"
+      }
     },
     "button": {
-      "recheck_devices": { "name": "Re-check linked devices" },
-      "log_watered": { "name": "Log watered" }
+      "recheck_devices": {
+        "name": "Re-check linked devices"
+      },
+      "log_watered": {
+        "name": "Log watered"
+      },
+      "log_fed": {
+        "name": "Log fed"
+      }
     },
     "sensor": {
-      "active_plants": { "name": "Active plants" },
-      "device_issues": { "name": "Device issues" },
-      "plants": { "name": "Plants" },
+      "active_plants": {
+        "name": "Active plants"
+      },
+      "device_issues": {
+        "name": "Device issues"
+      },
+      "plants": {
+        "name": "Plants"
+      },
       "temperature_status": {
         "name": "Temperature status",
         "state": {
@@ -92,7 +122,8 @@
           "high": "Too high",
           "no_sensor": "No sensor",
           "no_range": "No range",
-          "conflict": "Plants disagree"
+          "conflict": "Plants disagree",
+          "settling": "High after watering"
         }
       },
       "soil_ec_status": {
@@ -116,6 +147,31 @@
           "no_range": "No range",
           "conflict": "Plants disagree"
         }
+      },
+      "light_status": {
+        "name": "Light status",
+        "state": {
+          "ok": "OK",
+          "low": "Too low",
+          "high": "Too high",
+          "no_sensor": "No sensor",
+          "no_range": "No range",
+          "conflict": "Plants disagree"
+        }
+      },
+      "daily_light": {
+        "name": "Daily light integral"
+      },
+      "last_watered": {
+        "name": "Last watered"
+      },
+      "last_fed": {
+        "name": "Last fed"
+      }
+    },
+    "number": {
+      "watering_interval": {
+        "name": "Watering interval"
       }
     }
   },

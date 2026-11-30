@@ -1,7 +1,8 @@
-"""Binary sensors: server connectivity, and per-spot problem and device-issue flags."""
+"""Binary sensors: server connectivity, and per-spot problem and watering flags."""
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.binary_sensor import (
@@ -9,7 +10,9 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.const import EntityCategory
+from homeassistant.util import dt as dt_util
 
+from .care import WATERED
 from .entity import (
     PlantasaurusHubEntity,
     PlantasaurusSpotEntity,
@@ -17,10 +20,11 @@ from .entity import (
     async_setup_dynamic_entities,
 )
 from .models import METRICS
-from .status import PROBLEM_STATUSES, read_metric
+from .status import LIGHT, PROBLEM_STATUSES, STATUS_SETTLING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from datetime import datetime
 
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -42,6 +46,7 @@ async def async_setup_entry(
         hub=lambda: [ConnectedBinarySensor(coordinator)],
         per_spot=lambda spot_id: [
             SpotProblemBinarySensor(coordinator, spot_id),
+            SpotNeedsWateringBinarySensor(coordinator, spot_id),
             SpotDeviceIssueBinarySensor(coordinator, spot_id),
         ],
     )
@@ -69,9 +74,15 @@ class ConnectedBinarySensor(PlantasaurusHubEntity, BinarySensorEntity):
 
 
 class SpotProblemBinarySensor(PlantasaurusSpotLiveEntity, BinarySensorEntity):
-    """On when a condition is too low or high, or no range suits every plant."""
+    """
+    On when a condition is too low or high, or no range suits every plant.
+
+    Light counts by yesterday's daily light integral, and soil moisture that is high
+    soon after watering (settling) doesn't count.
+    """
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _follows_light = True
 
     def __init__(
         self, coordinator: PlantasaurusDataUpdateCoordinator, spot_id: int
@@ -82,15 +93,18 @@ class SpotProblemBinarySensor(PlantasaurusSpotLiveEntity, BinarySensorEntity):
     def _metrics(self) -> Iterable[str]:
         return METRICS
 
+    def _next_change(self) -> datetime | None:
+        if self._statuses().get("soil_moisture") == STATUS_SETTLING:
+            return self.settling_ends()
+        return None
+
     def _statuses(self) -> dict[str, str | None]:
-        spot = self.spot
-        if spot is None:
+        if self.spot is None:
             return {}
+        readings = {metric: self.reading(metric) for metric in (*METRICS, LIGHT)}
         return {
-            metric: read_metric(
-                self.hass, spot, metric, self._sources.get(metric)
-            ).status
-            for metric in METRICS
+            metric: reading.status if reading else None
+            for metric, reading in readings.items()
         }
 
     @property
@@ -113,6 +127,87 @@ class SpotProblemBinarySensor(PlantasaurusSpotLiveEntity, BinarySensorEntity):
                 if status in PROBLEM_STATUSES
             ],
             **{f"{metric}_status": status for metric, status in statuses.items()},
+        }
+
+
+class SpotNeedsWateringBinarySensor(PlantasaurusSpotLiveEntity, BinarySensorEntity):
+    """
+    On when the spot needs water.
+
+    With a soil moisture sensor and a range: when moisture is below the range.
+    Otherwise: when the spot's watering interval has passed since it was last watered.
+    Unknown when neither can be judged (no reading, no interval, or no watering logged).
+    """
+
+    def __init__(
+        self, coordinator: PlantasaurusDataUpdateCoordinator, spot_id: int
+    ) -> None:
+        """Attach to the spot."""
+        super().__init__(coordinator, spot_id, "needs_watering")
+
+    def _metrics(self) -> Iterable[str]:
+        return ("soil_moisture",)
+
+    def _interval(self) -> float:
+        spot, area = self.spot, self.area
+        if spot is None:
+            return 0
+        return self.coordinator.care.watering_interval(
+            spot, area.environment if area else None
+        )
+
+    def _due(self) -> datetime | None:
+        """When the schedule says water is due, if a schedule applies."""
+        last, interval = self.last_event(WATERED), self._interval()
+        if last is None or interval <= 0:
+            return None
+        return last + timedelta(days=interval)
+
+    def _judge(self) -> tuple[bool | None, str | None]:
+        """(needs water, by "soil_moisture" or "schedule")."""
+        spot = self.spot
+        if spot is None:
+            return None, None
+        reading = self.reading("soil_moisture")
+        bounds = spot.metrics.get("soil_moisture")
+        if (
+            reading is not None
+            and reading.value is not None
+            and bounds is not None
+            and bounds.min is not None
+        ):
+            return reading.value < bounds.min, "soil_moisture"
+        due = self._due()
+        if due is None:
+            return None, None
+        return dt_util.utcnow() >= due, "schedule"
+
+    def _next_change(self) -> datetime | None:
+        _, method = self._judge()
+        return self._due() if method == "schedule" else None
+
+    @property
+    def is_on(self) -> bool | None:
+        """Whether to water now."""
+        return self._judge()[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """How it was decided, and the numbers behind it."""
+        spot = self.spot
+        if spot is None:
+            return None
+        _, method = self._judge()
+        reading = self.reading("soil_moisture")
+        bounds = spot.metrics.get("soil_moisture")
+        due = self._due()
+        return {
+            "method": method,
+            "soil_moisture": reading.value if reading else None,
+            "soil_moisture_min": bounds.min if bounds else None,
+            "last_watered": self.last_event(WATERED),
+            "watering_interval_days": self._interval(),
+            "next_watering": due if method == "schedule" else None,
         }
 
 

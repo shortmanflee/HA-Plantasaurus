@@ -1,4 +1,4 @@
-"""Sensors: server totals, one per plant, and spot occupants and status."""
+"""Sensors: server totals, one per plant, and spot occupants, status, care and light."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import EntityCategory
 
+from .care import FED, WATERED
 from .entity import (
     SPOT_PLANTS_KEY,
     PlantasaurusHubEntity,
@@ -23,10 +24,11 @@ from .entity import (
     spot_plants_entity_id,
 )
 from .models import METRICS
-from .status import STATUS_OPTIONS, read_metric
+from .status import DLI_UNIT, LIGHT, STATUS_OPTIONS, STATUS_SETTLING, status_options
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from datetime import datetime
 
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -55,6 +57,10 @@ async def async_setup_entry(
                 SpotMetricStatusSensor(coordinator, spot_id, metric)
                 for metric in METRICS
             ),
+            SpotLightStatusSensor(coordinator, spot_id),
+            SpotDailyLightSensor(coordinator, spot_id),
+            SpotLastEventSensor(coordinator, spot_id, WATERED),
+            SpotLastEventSensor(coordinator, spot_id, FED),
         ],
     )
 
@@ -247,41 +253,47 @@ class SpotPlantsSensor(PlantasaurusSpotEntity, SensorEntity):
         }
 
 
+def _limited_by(entity: PlantasaurusSpotEntity, plant_ids: Iterable[int]) -> list:
+    """Plant sensor entity ids (or plant ids when not registered) setting a limit."""
+    return [
+        plant_entity_id(entity.hass, entity.server_id, pid) or pid for pid in plant_ids
+    ]
+
+
 class SpotMetricStatusSensor(PlantasaurusSpotLiveEntity, SensorEntity):
     """Whether one condition (e.g. soil moisture) suits every plant in a spot."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = STATUS_OPTIONS
 
     def __init__(
         self, coordinator: PlantasaurusDataUpdateCoordinator, spot_id: int, metric: str
     ) -> None:
         """Attach to the spot."""
         self.metric = metric
+        self._attr_options = status_options(metric)
         super().__init__(coordinator, spot_id, f"{metric}_status")
 
     def _metrics(self) -> Iterable[str]:
         return (self.metric,)
 
+    def _next_change(self) -> datetime | None:
+        if self.native_value == STATUS_SETTLING:
+            return self.settling_ends()
+        return None
+
     @property
     def native_value(self) -> str | None:
-        """Return ok/low/high/no_sensor/no_range/conflict; None with no reading."""
-        spot = self.spot
-        if spot is None:
-            return None
-        return read_metric(
-            self.hass, spot, self.metric, self._sources.get(self.metric)
-        ).status
+        """Return the status (ok, low, high, settling...); None with no reading."""
+        reading = self.reading(self.metric)
+        return reading.status if reading else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """The reading, the range, and which plants set each limit."""
         spot = self.spot
-        if spot is None:
+        reading = self.reading(self.metric)
+        if spot is None or reading is None:
             return None
-        reading = read_metric(
-            self.hass, spot, self.metric, self._sources.get(self.metric)
-        )
         bounds = spot.metrics.get(self.metric)
         return {
             "current": reading.value,
@@ -289,12 +301,116 @@ class SpotMetricStatusSensor(PlantasaurusSpotLiveEntity, SensorEntity):
             "max": bounds.max if bounds else None,
             "unit": bounds.unit if bounds else None,
             "source_entity_id": reading.source_entity_id,
-            "min_limited_by": [
-                plant_entity_id(self.hass, self.server_id, pid) or pid
-                for pid in (bounds.min_limited_by if bounds else ())
-            ],
-            "max_limited_by": [
-                plant_entity_id(self.hass, self.server_id, pid) or pid
-                for pid in (bounds.max_limited_by if bounds else ())
-            ],
+            "min_limited_by": _limited_by(
+                self, bounds.min_limited_by if bounds else ()
+            ),
+            "max_limited_by": _limited_by(
+                self, bounds.max_limited_by if bounds else ()
+            ),
         }
+
+
+class SpotLightStatusSensor(PlantasaurusSpotLiveEntity, SensorEntity):
+    """
+    Whether the spot got the right amount of light, judged on yesterday's total.
+
+    A lux reading is low every evening, so the current light says nothing; the daily
+    light integral of the last complete day does.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = STATUS_OPTIONS
+    _follows_light = True
+
+    def __init__(
+        self, coordinator: PlantasaurusDataUpdateCoordinator, spot_id: int
+    ) -> None:
+        """Attach to the spot."""
+        super().__init__(coordinator, spot_id, "light_status")
+
+    def _metrics(self) -> Iterable[str]:
+        return ()
+
+    @property
+    def native_value(self) -> str | None:
+        """Return ok/low/high/no_sensor/no_range/conflict; None until a full day."""
+        reading = self.reading(LIGHT)
+        return reading.status if reading else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Yesterday's light integral and the range it was judged against."""
+        reading = self.reading(LIGHT)
+        bounds = self.light_bounds()
+        if reading is None or bounds is None:
+            return None
+        return {
+            "yesterday": reading.value,
+            "min": bounds.min,
+            "max": bounds.max,
+            "unit": DLI_UNIT,
+            "source_entity_id": reading.source_entity_id,
+            "min_limited_by": _limited_by(self, bounds.min_limited_by),
+            "max_limited_by": _limited_by(self, bounds.max_limited_by),
+        }
+
+
+class SpotDailyLightSensor(PlantasaurusSpotLiveEntity, SensorEntity):
+    """Light received today so far (the daily light integral), reset at midnight."""
+
+    _attr_native_unit_of_measurement = DLI_UNIT
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 1
+    _follows_light = True
+
+    def __init__(
+        self, coordinator: PlantasaurusDataUpdateCoordinator, spot_id: int
+    ) -> None:
+        """Attach to the spot."""
+        super().__init__(coordinator, spot_id, "daily_light")
+
+    def _metrics(self) -> Iterable[str]:
+        return ()
+
+    @property
+    def native_value(self) -> float | None:
+        """Today's total so far; unknown with no illuminance sensor."""
+        today = self.coordinator.config_entry.runtime_data.light.today(self.spot_id)
+        return round(today.total, 3) if today else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Yesterday's total and whether each day was fully tracked."""
+        light = self.coordinator.config_entry.runtime_data.light
+        today, yesterday = light.today(self.spot_id), light.last_day(self.spot_id)
+        bounds = self.light_bounds()
+        return {
+            "yesterday": round(yesterday.total, 3) if yesterday else None,
+            "yesterday_complete": yesterday.complete if yesterday else False,
+            "today_complete": today.complete if today else False,
+            "min": bounds.min if bounds else None,
+            "max": bounds.max if bounds else None,
+            "source_entity_id": light.source(self.spot_id),
+        }
+
+
+class SpotLastEventSensor(PlantasaurusSpotEntity, SensorEntity):
+    """When the spot's plants were last watered (or fed)."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(
+        self,
+        coordinator: PlantasaurusDataUpdateCoordinator,
+        spot_id: int,
+        event_type: str,
+    ) -> None:
+        """Attach to the spot."""
+        self.event_type = event_type
+        super().__init__(coordinator, spot_id, f"last_{event_type}")
+
+    @property
+    def native_value(self) -> datetime | None:
+        """The latest event, from the server or logged from HA since the last poll."""
+        spot = self.spot
+        return self.coordinator.care.last(spot, self.event_type) if spot else None

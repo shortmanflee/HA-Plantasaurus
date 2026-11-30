@@ -19,7 +19,17 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import async_get_loaded_integration
 
 from .api import PlantasaurusApiClient
-from .const import CONF_API_TOKEN, DOMAIN
+from .autolog import async_start_autolog
+from .const import (
+    CONF_API_TOKEN,
+    CONF_IRRIGATION_LOGGING,
+    CONF_MOISTURE_LOGGING,
+    CONF_MOISTURE_RISE,
+    DEFAULT_IRRIGATION_LOGGING,
+    DEFAULT_MOISTURE_LOGGING,
+    DEFAULT_MOISTURE_RISE,
+    DOMAIN,
+)
 from .coordinator import PlantasaurusDataUpdateCoordinator
 from .data import PlantasaurusData
 from .entity import (
@@ -28,6 +38,7 @@ from .entity import (
     plants_device_key,
     spot_device_name,
 )
+from .light import LightTracker
 from .services import async_setup_services
 
 if TYPE_CHECKING:
@@ -42,6 +53,7 @@ if TYPE_CHECKING:
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.NUMBER,
     Platform.SENSOR,
 ]
 
@@ -68,6 +80,7 @@ async def async_setup_entry(
         client=client,
         coordinator=coordinator,
         integration=async_get_loaded_integration(hass, entry.domain),
+        light=LightTracker(hass, entry),
         entity_names=await async_get_translations(
             hass, hass.config.language, "entity", {DOMAIN}
         ),
@@ -84,8 +97,18 @@ async def async_setup_entry(
             er.EVENT_ENTITY_REGISTRY_UPDATED, _registry_listener(hass, entry)
         )
     )
+    await entry.runtime_data.light.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_sync_registry(hass, entry)
+    options = entry.options
+    async_start_autolog(
+        hass,
+        entry,
+        irrigation=options.get(CONF_IRRIGATION_LOGGING, DEFAULT_IRRIGATION_LOGGING),
+        moisture_rise=options.get(CONF_MOISTURE_RISE, DEFAULT_MOISTURE_RISE)
+        if options.get(CONF_MOISTURE_LOGGING, DEFAULT_MOISTURE_LOGGING)
+        else None,
+    )
     return True
 
 
@@ -138,7 +161,7 @@ def _linked_device_ids(snapshot: Snapshot) -> set[str]:
     return {
         ref.device_id
         for spot in snapshot.spots.values()
-        for ref in (spot.plant_monitor, spot.humidity_monitor)
+        for ref in (spot.plant_monitor, spot.humidity_monitor, spot.irrigation_zone)
         if ref is not None
     }
 

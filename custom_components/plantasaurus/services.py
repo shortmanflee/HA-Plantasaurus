@@ -12,7 +12,7 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -22,7 +22,7 @@ from homeassistant.helpers.target import (
 )
 from homeassistant.util import dt as dt_util
 
-from .api import PlantasaurusApiClientError
+from .care import async_log_care
 from .const import CARE_EVENT_TYPES, DOMAIN, SERVICE_LOG_EVENT
 from .entity import parse_spot_device_key
 
@@ -128,23 +128,17 @@ async def _async_log_event(call: ServiceCall) -> ServiceResponse:
 
     events: list[dict[str, Any]] = []
     for entry, spot_id, instance_ids in plan:
-        try:
-            events.extend(
-                await entry.runtime_data.client.async_log_spot_event(
-                    spot_id,
-                    call.data[ATTR_EVENT_TYPE],
-                    occurred_at=occurred_at,
-                    notes=call.data.get(ATTR_NOTES),
-                    data=call.data.get(ATTR_DATA),
-                    instance_ids=instance_ids,
-                )
+        events.extend(
+            await async_log_care(
+                entry,
+                spot_id,
+                call.data[ATTR_EVENT_TYPE],
+                occurred_at=occurred_at,
+                notes=call.data.get(ATTR_NOTES),
+                data=call.data.get(ATTR_DATA),
+                instance_ids=instance_ids,
             )
-        except PlantasaurusApiClientError as exception:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="log_event_failed",
-                translation_placeholders={"error": str(exception)},
-            ) from exception
+        )
     return {"events": events}
 
 

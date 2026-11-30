@@ -19,8 +19,14 @@ from custom_components.plantasaurus.const import (
     CONF_API_TOKEN,
     CONF_AREA_LABEL_PREFIX,
     CONF_INCLUDE_ARCHIVED,
+    CONF_IRRIGATION_LOGGING,
+    CONF_MOISTURE_LOGGING,
+    CONF_MOISTURE_RISE,
     CONF_SCAN_INTERVAL,
+    CONF_SETTLE_HOURS,
     CONF_SUGGEST_AREA,
+    DEFAULT_MOISTURE_RISE,
+    DEFAULT_SETTLE_HOURS,
     DOMAIN,
 )
 
@@ -174,6 +180,10 @@ async def test_options(
         CONF_INCLUDE_ARCHIVED: True,
         CONF_SUGGEST_AREA: False,
         CONF_AREA_LABEL_PREFIX: "Zone",
+        CONF_SETTLE_HOURS: DEFAULT_SETTLE_HOURS,
+        CONF_IRRIGATION_LOGGING: False,
+        CONF_MOISTURE_LOGGING: False,
+        CONF_MOISTURE_RISE: DEFAULT_MOISTURE_RISE,
     }
     # reloaded with the new options
     coordinator = loaded_entry.runtime_data.coordinator

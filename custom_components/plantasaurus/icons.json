@@ -3,5 +3,42 @@
     "log_event": {
       "service": "mdi:clipboard-text-clock"
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "needs_watering": {
+        "default": "mdi:watering-can-outline",
+        "state": {
+          "on": "mdi:watering-can"
+        }
+      }
+    },
+    "button": {
+      "log_watered": {
+        "default": "mdi:watering-can"
+      },
+      "log_fed": {
+        "default": "mdi:bottle-tonic-plus"
+      }
+    },
+    "number": {
+      "watering_interval": {
+        "default": "mdi:calendar-sync"
+      }
+    },
+    "sensor": {
+      "last_watered": {
+        "default": "mdi:water-check"
+      },
+      "last_fed": {
+        "default": "mdi:bottle-tonic"
+      },
+      "daily_light": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "light_status": {
+        "default": "mdi:weather-sunny-alert"
+      }
+    }
   }
 }

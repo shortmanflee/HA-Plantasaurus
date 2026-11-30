@@ -14,6 +14,7 @@ from .api import (
     PlantasaurusApiClientNotFoundError,
     PlantasaurusApiClientRateLimitError,
 )
+from .care import CareLog
 from .const import (
     CONF_INCLUDE_ARCHIVED,
     CONF_SCAN_INTERVAL,
@@ -77,6 +78,7 @@ class PlantasaurusDataUpdateCoordinator(DataUpdateCoordinator[Snapshot]):
             config_entry=entry,
         )
         self.client = client
+        self.care = CareLog()
 
     async def _async_update_data(self) -> Snapshot:
         """Fetch and check the snapshot."""
@@ -121,4 +123,5 @@ class PlantasaurusDataUpdateCoordinator(DataUpdateCoordinator[Snapshot]):
                 "the integration"
             )
             raise ConfigEntryError(msg)
+        self.care.prune(snapshot)
         return snapshot

@@ -27,11 +27,19 @@ from .const import (
     CONF_API_TOKEN,
     CONF_AREA_LABEL_PREFIX,
     CONF_INCLUDE_ARCHIVED,
+    CONF_IRRIGATION_LOGGING,
+    CONF_MOISTURE_LOGGING,
+    CONF_MOISTURE_RISE,
     CONF_SCAN_INTERVAL,
+    CONF_SETTLE_HOURS,
     CONF_SUGGEST_AREA,
     DEFAULT_AREA_LABEL_PREFIX,
     DEFAULT_INCLUDE_ARCHIVED,
+    DEFAULT_IRRIGATION_LOGGING,
+    DEFAULT_MOISTURE_LOGGING,
+    DEFAULT_MOISTURE_RISE,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SETTLE_HOURS,
     DEFAULT_SUGGEST_AREA,
     DOMAIN,
     LOGGER,
@@ -59,6 +67,18 @@ def normalize_url(url: str) -> str:
     if "://" not in url:
         url = f"http://{url}"
     return url.removesuffix("/api/v1")
+
+
+def _number(low: int, high: int, unit: str) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=low,
+            max=high,
+            step=1,
+            unit_of_measurement=unit,
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
 
 
 class PlantasaurusFlowHandler(ConfigFlow, domain=DOMAIN):
@@ -212,6 +232,8 @@ class PlantasaurusOptionsFlow(OptionsFlowWithReload):
                 data={
                     **user_input,
                     CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                    CONF_SETTLE_HOURS: int(user_input[CONF_SETTLE_HOURS]),
+                    CONF_MOISTURE_RISE: int(user_input[CONF_MOISTURE_RISE]),
                     # An empty field is left out of user_input; store "" (= off).
                     CONF_AREA_LABEL_PREFIX: user_input.get(
                         CONF_AREA_LABEL_PREFIX, ""
@@ -226,15 +248,7 @@ class PlantasaurusOptionsFlow(OptionsFlowWithReload):
                     vol.Required(
                         CONF_SCAN_INTERVAL,
                         default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                    ): selector.NumberSelector(
-                        selector.NumberSelectorConfig(
-                            min=1,
-                            max=60,
-                            step=1,
-                            unit_of_measurement="min",
-                            mode=selector.NumberSelectorMode.BOX,
-                        )
-                    ),
+                    ): _number(1, 60, "min"),
                     vol.Required(
                         CONF_INCLUDE_ARCHIVED,
                         default=options.get(
@@ -253,6 +267,26 @@ class PlantasaurusOptionsFlow(OptionsFlowWithReload):
                             )
                         },
                     ): selector.TextSelector(),
+                    vol.Required(
+                        CONF_SETTLE_HOURS,
+                        default=options.get(CONF_SETTLE_HOURS, DEFAULT_SETTLE_HOURS),
+                    ): _number(0, 168, "h"),
+                    vol.Required(
+                        CONF_IRRIGATION_LOGGING,
+                        default=options.get(
+                            CONF_IRRIGATION_LOGGING, DEFAULT_IRRIGATION_LOGGING
+                        ),
+                    ): selector.BooleanSelector(),
+                    vol.Required(
+                        CONF_MOISTURE_LOGGING,
+                        default=options.get(
+                            CONF_MOISTURE_LOGGING, DEFAULT_MOISTURE_LOGGING
+                        ),
+                    ): selector.BooleanSelector(),
+                    vol.Required(
+                        CONF_MOISTURE_RISE,
+                        default=options.get(CONF_MOISTURE_RISE, DEFAULT_MOISTURE_RISE),
+                    ): _number(2, 50, "%"),
                 }
             ),
         )
