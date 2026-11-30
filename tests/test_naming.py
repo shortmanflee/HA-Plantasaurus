@@ -81,7 +81,14 @@ async def test_technical_names_in_entity_ids(
         "sensor.gf_02_windowsill_air_humidity_status",
         "binary_sensor.gf_02_windowsill_problem",
         "binary_sensor.gf_02_windowsill_device_issue",
+        "sensor.gf_02_windowsill_light_status",
+        "sensor.gf_02_windowsill_daily_light_integral",
+        "sensor.gf_02_windowsill_last_watered",
+        "sensor.gf_02_windowsill_last_fed",
+        "binary_sensor.gf_02_windowsill_needs_watering",
         "button.gf_02_windowsill_log_watered",
+        "button.gf_02_windowsill_log_fed",
+        "number.gf_02_windowsill_watering_interval",
     }
     assert hass.states.get("sensor.gf_02_windowsill_plants").state == "4"
     # the device still shows in the Living Room area, named after the spot

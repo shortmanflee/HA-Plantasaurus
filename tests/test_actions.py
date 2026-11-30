@@ -42,7 +42,12 @@ async def test_log_watered_button(
 ) -> None:
     await _press(hass, "button.living_room_windowsill_log_watered")
     mock_api["log_spot_event"].assert_awaited_once_with(
-        1, "watered", notes="Logged from Home Assistant"
+        1,
+        "watered",
+        occurred_at=None,
+        notes="Logged from Home Assistant",
+        data=None,
+        instance_ids=None,
     )
 
 

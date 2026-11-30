@@ -1,4 +1,4 @@
-"""Buttons: re-check linked HA devices, and log watering for a spot."""
+"""Buttons: re-check linked HA devices, and log watering or feeding for a spot."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 
 from .api import PlantasaurusApiClientError
+from .care import FED, WATERED, async_log_care
 from .const import DOMAIN
 from .entity import (
     PlantasaurusHubEntity,
@@ -35,7 +36,10 @@ async def async_setup_entry(
         entry,
         async_add_entities,
         hub=lambda: [RecheckDevicesButton(coordinator)],
-        per_spot=lambda spot_id: [LogWateredButton(coordinator, spot_id)],
+        per_spot=lambda spot_id: [
+            LogCareButton(coordinator, spot_id, WATERED),
+            LogCareButton(coordinator, spot_id, FED),
+        ],
     )
 
 
@@ -62,26 +66,24 @@ class RecheckDevicesButton(PlantasaurusHubEntity, ButtonEntity):
         await self.coordinator.async_request_refresh()
 
 
-class LogWateredButton(PlantasaurusSpotEntity, ButtonEntity):
-    """Log a 'watered' event for every plant in the spot."""
-
-    _attr_icon = "mdi:watering-can"
+class LogCareButton(PlantasaurusSpotEntity, ButtonEntity):
+    """Log a 'watered' or 'fed' event for every plant in the spot."""
 
     def __init__(
-        self, coordinator: PlantasaurusDataUpdateCoordinator, spot_id: int
+        self,
+        coordinator: PlantasaurusDataUpdateCoordinator,
+        spot_id: int,
+        event_type: str,
     ) -> None:
         """Attach to the spot."""
-        super().__init__(coordinator, spot_id, "log_watered")
+        self.event_type = event_type
+        super().__init__(coordinator, spot_id, f"log_{event_type}")
 
     async def async_press(self) -> None:
         """Log the event on the server."""
-        try:
-            await self.coordinator.client.async_log_spot_event(
-                self.spot_id, "watered", notes="Logged from Home Assistant"
-            )
-        except PlantasaurusApiClientError as exception:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="log_event_failed",
-                translation_placeholders={"error": str(exception)},
-            ) from exception
+        await async_log_care(
+            self.coordinator.config_entry,
+            self.spot_id,
+            self.event_type,
+            notes="Logged from Home Assistant",
+        )

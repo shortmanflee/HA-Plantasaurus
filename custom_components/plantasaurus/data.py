@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
     from .api import PlantasaurusApiClient
     from .coordinator import PlantasaurusDataUpdateCoordinator
+    from .light import LightTracker
 
 
 type PlantasaurusConfigEntry = ConfigEntry[PlantasaurusData]
@@ -23,6 +24,7 @@ class PlantasaurusData:
     client: PlantasaurusApiClient
     coordinator: PlantasaurusDataUpdateCoordinator
     integration: Integration
+    light: LightTracker
     # Translated entity names, keyed like "component.plantasaurus.entity.sensor.x.name",
     # used to build entity ids before the entities are added (see naming.py).
     entity_names: dict[str, str] = field(default_factory=dict)

@@ -54,10 +54,15 @@ Its state is how many of that plant you have. Its attributes hold the names, car
 | Entity | State |
 | --- | --- |
 | Plants | How many plants are in the spot. The `occupants` attribute lists them, each with `name`, `quantity`, `position` and `plant_entity_id` (its plant sensor). The attributes also give the area, the spot's traits and the IDs of its linked devices. |
-| Temperature status, Soil moisture status, Soil EC status, Air humidity status | `ok`, `low`, `high`, `no_sensor`, `no_range` or `conflict`. Attributes: `current`, `min`, `max`, `unit`, `source_entity_id`, and `min_limited_by` / `max_limited_by` (the plant sensors that set each limit). |
-| Problem | On when any status is `low`, `high` or `conflict`. |
+| Temperature status, Soil moisture status, Soil EC status, Air humidity status | `ok`, `low`, `high`, `no_sensor`, `no_range` or `conflict`. Soil moisture can also be `settling` (see below). Attributes: `current`, `min`, `max`, `unit`, `source_entity_id`, and `min_limited_by` / `max_limited_by` (the plant sensors that set each limit). |
+| Light status | The same states, judged on **yesterday's** daily light integral. Unknown until a full day has been tracked. |
+| Daily light integral | Light received today so far, in mol/(m²·d). Resets at midnight. The `yesterday` attribute holds the last full day. |
+| Problem | On when any status, including light, is `low`, `high` or `conflict`. |
+| Needs watering | On when the spot needs water. See [Watering and feeding](#watering-and-feeding). |
+| Last watered, Last fed | When the spot's plants were last watered or fed, from the events stored in Plantasaurus. |
 | Device issue | On when a device linked to the spot was deleted from Home Assistant or lost its label. |
-| Log watered | Button. Records a *watered* event for every plant in the spot. |
+| Log watered, Log fed | Buttons. Record a *watered* or *fed* event for every plant in the spot. |
+| Watering interval | Days between waterings, used when the spot has no usable moisture sensor. 0 turns the schedule off. Starts at 7 days, or 0 for outdoor spots because rain waters them. Kept in Home Assistant. |
 
 ### How the condition checks work
 
@@ -75,7 +80,49 @@ Within the linked device, it uses the sensor with the matching device class (`te
 | `no_sensor` | The spot has no linked device, or the device has no sensor for this condition. |
 | `no_range` | No plant in the spot has a range for this condition (or the spot is empty). |
 | `conflict` | The plants' ranges don't overlap, so no reading suits them all. |
+| `settling` | Soil moisture is above the range, but the spot was watered recently (24 hours by default). Not a problem. |
 | unknown | The sensor exists but has no reading right now. |
+
+**Light** is different. A lux reading is low every evening, however much light the plant had that day. So the integration adds up the light through the day into a **daily light integral** (DLI), using the illuminance sensor on the plant monitor. Light status compares the last *complete* day with the range, so evenings never look dark. A day counts as complete when no more than an hour of it is missing (Home Assistant off, sensor unavailable). The totals are saved across restarts.
+
+- PPFD is estimated as lux × 0.0185, which suits sunlight. Under LED grow lights the real figure differs.
+- The DLI range comes from the plants' `light_mmol` limits (from OpenPlantbook), × 0.0036, the same as the community [plant integration](https://github.com/Olen/homeassistant-plant). The overlap across the spot's plants is used, like the other ranges.
+
+Temperature, humidity, moisture and EC are checked live: a cool night inside the range is fine, and dipping below the minimum is a real problem. To ignore brief spikes, add a `for:` duration to automations on the Problem sensor.
+
+## Watering and feeding
+
+**Needs watering** is the sensor to build notifications on:
+
+- If the spot has a soil moisture sensor with a reading and a minimum, it's on when moisture is below the minimum.
+- Otherwise it's on once the spot's **Watering interval** has passed since it was last watered. The `next_watering` attribute says when.
+- It's unknown when neither works: no reading and no interval, or no watering ever logged.
+
+Its `method` attribute says which rule applied (`soil_moisture` or `schedule`).
+
+**Last watered** and **Last fed** need Plantasaurus 0.3.0 or newer, which reports the latest event per spot. With an older server they show only what this integration logged since Home Assistant started. Events you log from Home Assistant show straight away, without waiting for the next refresh.
+
+Watering can also be logged automatically. Both options are off by default because they write to Plantasaurus:
+
+- **From irrigation zones**: when the valve or switch of a spot's irrigation zone device finishes a run of at least 30 seconds, *watered* is logged for every spot on that zone. Switches marked as settings (a child lock, say) are ignored.
+- **From soil moisture**: for spots in indoor and greenhouse areas, a rise of 10 percentage points (configurable) within 6 hours logs *watered*. Outdoor spots are left out because rain does the same.
+
+A spot already logged as watered since the run or rise began is skipped. So pressing **Log watered** and then seeing the moisture rise logs the watering once.
+
+```yaml
+alias: Tell me which plants need water
+triggers:
+  - trigger: state
+    entity_id:
+      - binary_sensor.living_room_windowsill_needs_watering
+      - binary_sensor.living_room_shelf_needs_watering
+    to: "on"
+    for: "00:30:00"
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ state_attr(trigger.entity_id, 'friendly_name') }}"
+```
 
 ## Actions
 
@@ -104,7 +151,7 @@ data:
 
 ### Log watering when a zone finishes
 
-Plantasaurus knows which irrigation zone waters each spot. That's the `irrigation_zone_device_id` attribute on each spot's Plants sensor. So one automation can cover every zone:
+The **Log watering when an irrigation zone finishes a run** option does this for you. If you'd rather control it yourself, for example to add conditions, use an automation. Plantasaurus knows which irrigation zone waters each spot. That's the `irrigation_zone_device_id` attribute on each spot's Plants sensor. So one automation can cover every zone:
 
 ```yaml
 alias: Log watering when an irrigation zone finishes
@@ -186,6 +233,10 @@ The status sensors work well as badges or tile cards, one section per spot.
 | Refresh interval | 5 min | How often to fetch plants, spots and ranges. Sensor readings update straight away regardless. |
 | Include archived spots | Off | Show archived spots as devices too. |
 | Put new spot devices in the matching area | On | Places each new spot device in the Home Assistant area named like its Plantasaurus area. When it's off, devices go in no area and their names include the area (*Living Room Windowsill*), because spot names repeat across areas. Only affects devices created after the change. |
+| Allow high soil moisture after watering for | 24 h | Soil moisture above the range this soon after watering is `settling`, not a problem. 0 turns this off. |
+| Log watering when an irrigation zone finishes a run | Off | See [Watering and feeding](#watering-and-feeding). |
+| Log watering when indoor soil moisture jumps | Off | See [Watering and feeding](#watering-and-feeding). |
+| Soil moisture jump that counts as watering | 10 % | In percentage points, within 6 hours. |
 | Area label prefix for technical names | `Area` | Areas labelled with this prefix (e.g. *Area GF-02*) give new spot entities technical IDs, such as `sensor.gf_02_windowsill_plants`. See [Technical area names](#technical-area-names). Leave it empty to turn this off. |
 
 ### Technical area names

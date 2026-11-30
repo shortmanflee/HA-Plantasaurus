@@ -58,11 +58,11 @@ async def test_setup_creates_devices(
     assert _device(hass, f"{SERVER_ID}_spot_2").name == "Flowerbed"
     assert _device(hass, f"{SERVER_ID}_spot_3") is not None
 
-    # 3 plants, 3 spots x 8 entities, 3 hub sensors/binary sensors + 1 button
+    # 3 plants, 3 spots x 15 entities, 3 hub sensors/binary sensors + 1 button
     entities = er.async_entries_for_config_entry(
         er.async_get(hass), loaded_entry.entry_id
     )
-    assert len(entities) == 3 + 3 * 8 + 4
+    assert len(entities) == 3 + 3 * 15 + 4
 
 
 async def test_suggest_area_off(

@@ -4,6 +4,9 @@ Compare a spot's live sensor readings with its tolerable ranges.
 The server links each spot to HA *devices* (a plant monitor, and the area's
 humidity monitor). Here we turn a device into the sensor entity that measures a
 metric, read its state, and classify it against the spot's range.
+
+Light is different: a lux reading means nothing at night, so it is judged by the daily
+light integral (see light.py) against a range built here from the plants' light ranges.
 """
 
 from __future__ import annotations
@@ -20,10 +23,14 @@ from homeassistant.const import (
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from .models import MetricBounds
+
 if TYPE_CHECKING:
+    from datetime import datetime, timedelta
+
     from homeassistant.core import HomeAssistant, State
 
-    from .models import MetricBounds, Spot
+    from .models import Plant, Spot
 
 # Which sensor device class measures each metric.
 METRIC_DEVICE_CLASS = {
@@ -31,6 +38,7 @@ METRIC_DEVICE_CLASS = {
     "soil_moisture": "moisture",
     "soil_ec": "conductivity",
     "air_humidity": "humidity",
+    "illuminance": "illuminance",
 }
 
 STATUS_OK = "ok"
@@ -39,6 +47,8 @@ STATUS_HIGH = "high"
 STATUS_NO_SENSOR = "no_sensor"
 STATUS_NO_RANGE = "no_range"
 STATUS_CONFLICT = "conflict"
+# Soil moisture above the range soon after watering: expected, not a problem.
+STATUS_SETTLING = "settling"
 STATUS_OPTIONS = [
     STATUS_OK,
     STATUS_LOW,
@@ -48,6 +58,20 @@ STATUS_OPTIONS = [
     STATUS_CONFLICT,
 ]
 PROBLEM_STATUSES = frozenset({STATUS_LOW, STATUS_HIGH, STATUS_CONFLICT})
+
+LIGHT = "light"
+DLI_UNIT = "mol/(m²·d)"
+# OpenPlantbook's light_mmol limits, turned into a daily light integral in mol/(m²·d)
+# the way the community plant integration does (Olen/homeassistant-plant). The unit
+# of light_mmol is not documented clearly; change this one factor if that changes.
+MMOL_TO_DLI = 0.0036
+
+
+def status_options(metric: str) -> list[str]:
+    """Return the states a metric's status sensor can take."""
+    if metric == "soil_moisture":
+        return [*STATUS_OPTIONS, STATUS_SETTLING]
+    return list(STATUS_OPTIONS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +161,56 @@ def read_metric(
     )
     return MetricReading(
         metric=metric, status=status, value=value, source_entity_id=source_entity_id
+    )
+
+
+def settle(
+    status: str | None,
+    metric: str,
+    *,
+    last_watered: datetime | None,
+    period: timedelta,
+    now: datetime,
+) -> str | None:
+    """Report high soil moisture within `period` of watering as settling."""
+    if (
+        metric == "soil_moisture"
+        and status == STATUS_HIGH
+        and last_watered is not None
+        and now - last_watered < period
+    ):
+        return STATUS_SETTLING
+    return status
+
+
+def dli_bounds(spot: Spot, plants: dict[int, Plant]) -> MetricBounds:
+    """
+    Return the daily light integral range that suits every plant in the spot.
+
+    Built like the server builds the other ranges: the highest minimum and the lowest
+    maximum across the spot's plants, in conflict when they cross.
+    """
+    lows: dict[int, float] = {}
+    highs: dict[int, float] = {}
+    for plant_id in {o.plant_id for o in spot.occupants}:
+        plant = plants.get(plant_id)
+        light = plant.ranges.get("light_mmol", {}) if plant else {}
+        if light.get("min") is not None:
+            lows[plant_id] = round(light["min"] * MMOL_TO_DLI, 1)
+        if light.get("max") is not None:
+            highs[plant_id] = round(light["max"] * MMOL_TO_DLI, 1)
+    low = max(lows.values()) if lows else None
+    high = min(highs.values()) if highs else None
+    return MetricBounds(
+        metric=LIGHT,
+        label="Daily light integral",
+        unit=DLI_UNIT,
+        min=low,
+        max=high,
+        conflict=low is not None and high is not None and low > high,
+        min_limited_by=tuple(sorted(pid for pid, v in lows.items() if v == low)),
+        max_limited_by=tuple(sorted(pid for pid, v in highs.items() if v == high)),
+        source="plant_monitor",
     )
 
 
